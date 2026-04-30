@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mabulo ya Chamanculo - Login</title>
+    <style>
+        :root {
+            --primary: #0084ff;
+            --bg: #f0f2f5;
+        }
+
+        body, html { margin: 0; padding: 0; height: 100%; width: 100%; font-family: sans-serif; background: var(--bg); }
+
+        /* Ecrã de Login */
+        #auth-screen {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; width: 100vw; background: white; position: fixed; z-index: 100;
+        }
+
+        .auth-card {
+            width: 90%; max-width: 400px; padding: 30px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1); border-radius: 15px; text-align: center;
+        }
+
+        input {
+            width: 100%; padding: 12px; margin: 10px 0;
+            border: 1px solid #ddd; border-radius: 8px; outline: none;
+        }
+
+        .btn {
+            width: 100%; padding: 12px; border: none; border-radius: 8px;
+            cursor: pointer; font-weight: bold; transition: 0.3s; margin-top: 10px;
+        }
+
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-outline { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+
+        /* Interface do Chat (Escondida inicialmente) */
+        #chat-app { display: none; flex-direction: column; height: 100vh; width: 100vw; background: white; }
+        
+        header { 
+            background: var(--primary); color: white; padding: 20px; 
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        #messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        
+        .message { max-width: 70%; padding: 10px 15px; border-radius: 15px; font-size: 0.9rem; }
+        .sent { align-self: flex-end; background: var(--primary); color: white; }
+        .received { align-self: flex-start; background: #e4e6eb; color: black; }
+
+        footer { padding: 20px; display: flex; gap: 10px; border-top: 1px solid #eee; }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen">
+    <div class="auth-card">
+        <h2>Mabulo Chat</h2>
+        <p id="auth-msg">Entra para começar a conversar</p>
+        <input type="email" id="email" placeholder="E-mail">
+        <input type="password" id="password" placeholder="Palavra-passe">
+        <button class="btn btn-primary" id="loginBtn">Entrar</button>
+        <button class="btn btn-outline" id="registerBtn">Criar Conta</button>
+    </div>
+</div>
+
+<div id="chat-app">
+    <header>
+        <span>Mabulo ya Chamanculo</span>
+        <button id="logoutBtn" style="background:none; border:1px solid white; color:white; cursor:pointer; border-radius:5px;">Sair</button>
+    </header>
+    <div id="messages"></div>
+    <footer>
+        <input type="text" id="userInput" placeholder="Escreve aqui...">
+        <button id="sendBtn" style="background:var(--primary); color:white; border:none; border-radius:50%; width:45px; height:45px; cursor:pointer;">➤</button>
+    </footer>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyBUtmHHTlE_ZGtECAt6jgj0gD6SZbXcv-4",
+        authDomain: "mabulo-ya-chamanculo.firebaseapp.com",
+        projectId: "mabulo-ya-chamanculo",
+        storageBucket: "mabulo-ya-chamanculo.firebasestorage.app",
+        messagingSenderId: "159655275094",
+        appId: "1:159655275094:web:4a7d3bb6cc454a0973e9f7"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Elementos UI
+    const authScreen = document.getElementById('auth-screen');
+    const chatApp = document.getElementById('chat-app');
+    const messagesDiv = document.getElementById('messages');
+
+    // --- LÓGICA DE AUTENTICAÇÃO ---
+
+    // Criar Conta
+    document.getElementById('registerBtn').onclick = () => {
+        const email = document.getElementById('email').value;
+        const pass = document.getElementById('password').value;
+        createUserWithEmailAndPassword(auth, email, pass).catch(err => alert(err.message));
+    };
+
+    // Login
+    document.getElementById('loginBtn').onclick = () => {
+        const email = document.getElementById('email').value;
+        const pass = document.getElementById('password').value;
+        signInWithEmailAndPassword(auth, email, pass).catch(err => alert(err.message));
+    };
+
+    // Logout
+    document.getElementById('logoutBtn').onclick = () => signOut(auth);
+
+    // Monitorizar estado do utilizador (Logado ou não)
+    onAuthStateChanged(auth, (user) => {
+        if (user) {
+            authScreen.style.display = 'none';
+            chatApp.style.display = 'flex';
+            loadMessages();
+        } else {
+            authScreen.style.display = 'flex';
+            chatApp.style.display = 'none';
+        }
+    });
+
+    // --- LÓGICA DO CHAT ---
+
+    async function sendMessage() {
+        const text = document.getElementById('userInput').value;
+        if (text.trim() && auth.currentUser) {
+            await addDoc(collection(db, "messages"), {
+                text: text,
+                sender: auth.currentUser.uid,
+                timestamp: serverTimestamp()
+            });
+            document.getElementById('userInput').value = "";
+        }
+    }
+
+    function loadMessages() {
+        const q = query(collection(db, "messages"), orderBy("timestamp", "asc"));
+        onSnapshot(q, (snapshot) => {
+            messagesDiv.innerHTML = "";
+            snapshot.forEach(doc => {
+                const data = doc.data();
+                const div = document.createElement('div');
+                div.className = `message ${data.sender === auth.currentUser.uid ? 'sent' : 'received'}`;
+                div.textContent = data.text;
+                messagesDiv.appendChild(div);
+            });
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        });
+    }
+
+    document.getElementById('sendBtn').onclick = sendMessage;
+</script>
+</body>
+</html>
